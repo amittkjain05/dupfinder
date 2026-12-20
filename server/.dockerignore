@@ -1,0 +1,33 @@
+# Build context for the server image (docker-compose builds ./server).
+# Only requirements.txt and app/ are needed; everything else stays out of the image.
+
+# Secrets
+.env
+.env.*
+
+# Python leftovers
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+.venv
+venv
+
+# Local data
+*.db
+*.sqlite
+*.sqlite3
+*.log
+*.csv
+
+# Editors / OS
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Docker files themselves
+Dockerfile
+.dockerignore

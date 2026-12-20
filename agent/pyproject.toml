@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dupfinder-agent"
+version = "0.1.0"
+description = "Windows agent for DupFinder: scans PC folders and USB drives for duplicate files"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = [
+  "httpx>=0.27",
+  "blake3>=0.4",
+  "tomli>=2.0; python_version < '3.11'",
+  "winotify>=1.1; platform_system == 'Windows'",
+]
+
+[project.scripts]
+dupfinder-agent = "dupfinder_agent.cli:main"
+
+[tool.setuptools]
+packages = ["dupfinder_agent"]

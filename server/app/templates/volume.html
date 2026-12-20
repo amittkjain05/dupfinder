@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% block title %}{{ v.name }} · DupFinder{% endblock %}
+{% block content %}
+<h1>{{ v.name }} <span class="badge {{ v.kind }}">{{ 'USB' if v.kind == 'removable' else 'PC' }}</span></h1>
+<p class="muted">{% if is_online(v) %}Connected as <strong>{{ v.mount_point }}</strong>{% else %}Not connected{% endif %}
+  · label {{ v.label or '–' }} · serial {{ v.serial or '–' }} · {{ v.total_bytes | filesize }}
+  {% if v.host %}· last seen on {{ v.host }}{% endif %}</p>
+
+<div class="cards">
+  <form class="card" method="post" action="/volumes/{{ v.uuid }}/rename">
+    <h3>Name</h3>
+    <input name="name" value="{{ v.name }}" maxlength="200" required>
+    <button type="submit">Save name</button>
+  </form>
+
+  <form class="card" method="post" action="/volumes/{{ v.uuid }}/scan">
+    <h3>Scan</h3>
+    <p>
+      {% if effective == [''] %}Scans the <strong>whole drive</strong>.
+      {% elif effective %}Scans <strong>{{ effective | length }}</strong> chosen folder{{ '' if effective|length == 1 else 's' }}.
+      {% else %}<span class="warn-text">No folders chosen yet. Pick some below.</span>{% endif %}
+    </p>
+    {% if is_online(v) %}
+      <button type="submit" class="primary" {% if effective %}data-mutate{% endif %} {% if status.busy or not effective %}disabled{% endif %}>Scan this drive now</button>
+    {% else %}
+      <p class="muted small">The drive isn't connected (or the agent isn't running). A queued scan starts when it is.</p>
+      <button type="submit" {% if effective %}data-mutate{% endif %} {% if status.busy or not effective %}disabled{% endif %}>Queue a scan</button>
+    {% endif %}
+  </form>
+
+  <div class="card">
+    <h3>Duplicates</h3>
+    <p><strong>{{ group_count }}</strong> groups involve this drive · {{ wasted | filesize }} in extra copies</p>
+    <a href="/duplicates?volume={{ v.uuid }}">Show them</a>
+  </div>
+</div>
+
+<h2>Folders to scan</h2>
+<p class="muted">
+  {% if v.kind == 'removable' %}If you don't choose any folders, the whole USB drive is scanned.
+  {% else %}Only the folders you choose are scanned on PC drives.{% endif %}
+  Tick folders in the browser below, then press <strong>Save folders</strong>.
+</p>
+<p id="folders-busy" class="note" hidden>Folder selection is paused while a scan is running. You can still browse.</p>
+<div class="folders">
+  <div class="card">
+    <h3>Selected</h3>
+    <ul id="selected" class="selected"></ul>
+    <button id="save-roots" class="primary" data-mutate disabled>Save folders</button>
+    <span id="save-state" class="muted small"></span>
+  </div>
+  <div class="card">
+    <h3>Browse {{ v.mount_point or '' }}</h3>
+    {% if is_online(v) and status.agent_online %}
+      <ul id="tree" class="tree"></ul>
+    {% else %}
+      <p class="muted">Connect the drive and make sure the agent is running to browse its folders.
+        You can still remove folders from the list on the left.</p>
+    {% endif %}
+  </div>
+</div>
+
+<h2>Scan requests</h2>
+<table class="list">
+  <tr><th>Requested</th><th>Status</th><th>Message</th><th></th></tr>
+  {% for r in requests %}<tr><td>{{ r.created_at | when }}</td><td>{{ r.status }}</td><td>{{ r.message or '' }}</td>
+    <td>{% if r.status == 'pending' %}<form method="post" action="/scan-requests/{{ r.id }}/cancel"><button type="submit">Cancel</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">None</td></tr>{% endfor %}
+</table>
+
+<h2>Recent scans</h2>
+<table class="list">
+  <tr><th>Started</th><th>Status</th><th>Files</th><th>Size</th><th>Removed</th><th>Errors</th></tr>
+  {% for s in scans %}
+  <tr><td>{{ s.started_at | when }}</td><td>{{ s.status }}</td><td>{{ s.files_seen }}</td>
+      <td>{{ s.bytes_seen | filesize }}</td><td>{{ s.files_removed }}</td><td>{{ s.errors }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">Not scanned yet</td></tr>{% endfor %}
+</table>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const uuid = {{ v.uuid | tojson }};
+  const kind = {{ v.kind | tojson }};
+  const mount = {{ (v.mount_point or v.name) | tojson }};
+  const original = {{ roots | tojson }};
+  const selected = new Set(original);
+  const selectedEl = document.getElementById("selected");
+  const saveBtn = document.getElementById("save-roots");
+  const saveState = document.getElementById("save-state");
+  const tree = document.getElementById("tree");
+
+  const sep = mount.includes(":") ? "\\" : "/";
+  const label = (p) => (p === "" ? "Whole drive" : mount.replace(/[\\/]+$/, "") + sep + p.split("/").join(sep));
+  const covered = (p) => [...selected].some((s) => s === "" || p === s || p.startsWith(s + "/"));
+  const changed = () => JSON.stringify([...selected].sort()) !== JSON.stringify([...original].sort());
+  const isBusy = () => document.body.dataset.busy === "true";
+  const busyNote = document.getElementById("folders-busy");
+
+  function renderSelected() {
+    selectedEl.innerHTML = "";
+    if (!selected.size) {
+      const li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = kind === "removable" ? "Nothing selected: the whole drive is scanned" : "Nothing selected";
+      selectedEl.appendChild(li);
+    }
+    [...selected].sort().forEach((p) => {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      span.className = "path";
+      span.textContent = label(p);
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "link";
+      rm.textContent = "remove";
+      rm.disabled = isBusy();
+      rm.onclick = () => { selected.delete(p); refresh(); };
+      li.append(span, " ", rm);
+      selectedEl.appendChild(li);
+    });
+    const dirty = changed();
+    document.body.dataset.dirty = dirty ? "1" : "";
+    saveBtn.disabled = !dirty || isBusy();
+    saveState.textContent = dirty ? "Unsaved changes" : "";
+  }
+
+  function refresh() {
+    renderSelected();
+    if (busyNote) busyNote.hidden = !isBusy();
+    if (!tree) return;
+    tree.classList.toggle("locked", isBusy());
+    tree.querySelectorAll("li[data-path]").forEach((li) => {
+      const box = li.querySelector(":scope > .row input");
+      if (!box) return;
+      const p = li.dataset.path;
+      box.checked = covered(p);
+      const viaParent = box.checked && !selected.has(p);
+      // No ticking/unticking while a scan or delete runs: the scan uses the saved selection.
+      box.disabled = viaParent || isBusy();
+      li.querySelector(":scope > .row").title = isBusy()
+        ? "Folder selection is paused while a scan is running"
+        : viaParent ? "Included because a parent folder is selected" : "";
+    });
+  }
+
+  function toggle(p, on) {
+    if (on) {
+      [...selected].forEach((s) => { if (p === "" || s.startsWith(p + "/")) selected.delete(s); });
+      selected.add(p);
+    } else {
+      selected.delete(p);
+    }
+    refresh();
+  }
+
+  async function listFolders(path) {
+    const resp = await fetch(`/ui/volumes/${uuid}/browse`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }),
+    });
+    const { id } = await resp.json();
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, i < 4 ? 250 : 500));
+      const r = await (await fetch(`/ui/browse/${id}`, { cache: "no-store" })).json();
+      if (r.status === "done") return r.folders;
+      if (r.status === "failed") {
+        const err = new Error(r.message || "Could not open this folder.");
+        err.final = true; // e.g. "No access": retrying won't help
+        throw err;
+      }
+    }
+    throw new Error("The agent didn't answer. Is the drive connected and the agent running? Click to try again.");
+  }
+
+  function node(path, name) {
+    const li = document.createElement("li");
+    li.dataset.path = path;
+    const row = document.createElement("div");
+    row.className = "row";
+    const twisty = document.createElement("button");
+    twisty.type = "button";
+    twisty.className = "twisty";
+    twisty.textContent = "▸";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.onchange = () => { if (!isBusy()) toggle(path, box.checked); };
+    const text = document.createElement("span");
+    text.textContent = name;
+    row.append(twisty, box, text);
+    li.appendChild(row);
+    let loaded = false;
+    twisty.onclick = async () => {
+      if (loaded) {
+        const ul = li.querySelector(":scope > ul");
+        ul.hidden = !ul.hidden;
+        twisty.textContent = ul.hidden ? "▸" : "▾";
+        return;
+      }
+      twisty.textContent = "…";
+      try {
+        const folders = await listFolders(path);
+        const ul = document.createElement("ul");
+        if (!folders.length) {
+          const empty = document.createElement("li");
+          empty.className = "muted small";
+          empty.textContent = "(no sub-folders)";
+          ul.appendChild(empty);
+        }
+        folders.forEach((f) => ul.appendChild(node(path ? path + "/" + f : f, f)));
+        li.appendChild(ul);
+        loaded = true;
+        twisty.textContent = "▾";
+        refresh();
+      } catch (e) {
+        // Shown quietly next to the folder instead of as an error.
+        let note = li.querySelector(":scope > .row .fnote");
+        if (!note) {
+          note = document.createElement("span");
+          note.className = "fnote muted small";
+          row.appendChild(note);
+        }
+        if (e.final) {
+          twisty.textContent = "–";
+          twisty.disabled = true;
+          twisty.title = e.message;
+          note.textContent = e.message.startsWith("No access") ? "(no access)" : "(can't open)";
+          note.title = e.message;
+          row.classList.add("denied");
+        } else {
+          twisty.textContent = "▸";
+          note.textContent = e.message;
+          setTimeout(() => note.remove(), 8000);
+        }
+      }
+    };
+    return li;
+  }
+
+  saveBtn.onclick = async () => {
+    saveBtn.disabled = true;
+    saveState.textContent = "Saving…";
+    const resp = await fetch(`/ui/volumes/${uuid}/roots`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ roots: [...selected] }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) { saveState.textContent = data.error || "Could not save"; saveBtn.disabled = false; return; }
+    document.body.dataset.dirty = "";
+    window.location.href = `/volumes/${uuid}?msg=` + encodeURIComponent("Folders saved. Scan the drive to update the results.");
+  };
+
+  if (tree) {
+    const root = node("", label(""));
+    if (kind !== "removable") root.querySelector("input").remove(); // whole PC drive isn't offered
+    tree.appendChild(root);
+    root.querySelector(".twisty").click();
+  }
+  document.addEventListener("dupfinder:busy", refresh);
+  refresh();
+})();
+</script>
+{% endblock %}

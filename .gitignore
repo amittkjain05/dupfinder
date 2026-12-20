@@ -1,0 +1,46 @@
+# ---- Secrets: never commit ------------------------------------------------
+# .env holds AGENT_TOKEN, the database password and the web UI password hash.
+.env
+.env.*
+!.env.example
+
+# ---- Python ------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+*.spec
+.venv/
+venv/
+env/
+
+# ---- Tests / tools -----------------------------------------------------------
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# ---- Local data produced while running DupFinder -----------------------------
+# SQLite database used for development without Docker
+*.db
+*.sqlite
+*.sqlite3
+# CSV exports (dupfinder-agent report --csv ...)
+*.csv
+# Logs
+*.log
+# Drive marker / trash folder, if you test-scan a folder inside the repo
+.dupfinder/
+
+# ---- Editors / OS ------------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

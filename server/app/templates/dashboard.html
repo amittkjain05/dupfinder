@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Dashboard</h1>
+<div class="tiles">
+  <div class="tile"><div class="num">{{ stats.wasted_bytes | filesize }}</div><div class="lbl">Space used by extra copies</div></div>
+  <div class="tile"><div class="num">{{ stats.groups }}</div><div class="lbl">Duplicate groups</div></div>
+  <div class="tile"><div class="num">{{ stats.pc_usb_groups }}</div><div class="lbl">On PC and USB</div></div>
+  <div class="tile"><div class="num">{{ stats.files }}</div><div class="lbl">Files indexed on {{ stats.volumes }} drive{{ '' if stats.volumes == 1 else 's' }}</div></div>
+</div>
+
+{% if stats.unconfirmed_groups %}
+<p class="note">{{ stats.unconfirmed_groups }} possible duplicate group(s) involve a drive that isn't plugged in.
+  <a href="/duplicates?confirmed=false">See them</a> and rescan that drive to confirm.</p>
+{% endif %}
+
+{% if queued %}
+<h2>Scans waiting for the agent</h2>
+<table class="list">
+  {% for r in queued %}
+  <tr><td>{{ r.volume.name }}</td><td>{{ 'running' if r.status == 'running' else 'waiting for the drive / agent' }}</td>
+    <td>{% if r.status == 'pending' %}
+      <form method="post" action="/scan-requests/{{ r.id }}/cancel"><button type="submit">Cancel</button></form>
+    {% endif %}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+<h2>Drives</h2>
+<table class="list">
+  <tr><th>Name</th><th>Type</th><th>Status</th><th>Last scan</th></tr>
+  {% for v in volumes %}
+  <tr>
+    <td><a href="/volumes/{{ v.uuid }}">{{ v.name }}</a></td>
+    <td>{{ 'USB' if v.kind == 'removable' else 'PC' }}</td>
+    <td>{% if is_online(v) %}<span class="badge ok">connected {{ v.mount_point or '' }}</span>{% else %}<span class="muted">offline</span>{% endif %}</td>
+    <td>{{ v.last_scan_at | when }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No drives yet. Start the agent (<code>setup.cmd</code> does this) and your PC drives appear here.
+    Plug in a USB drive and it appears too.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Biggest duplicates <a class="small" href="/duplicates">view all and choose what to delete</a></h2>
+{% for g in groups %}{% include "_group.html" %}{% else %}<p class="muted">No duplicates found yet.</p>{% endfor %}
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Drives · DupFinder{% endblock %}
+{% block content %}
+<h1>Drives</h1>
+<table class="list">
+  <tr><th>Name</th><th>PC</th><th>Type</th><th>Folders to scan</th><th>Size</th><th>Status</th><th>Last scan</th></tr>
+  {% for v in volumes %}
+  {% set r = roots[v.id] %}
+  <tr>
+    <td><a href="/volumes/{{ v.uuid }}">{{ v.name }}</a></td>
+    <td>{{ v.host or '–' }}</td>
+    <td>{{ 'USB' if v.kind == 'removable' else 'PC' }}</td>
+    <td>{% if r and r != [''] %}{{ r | length }} folder{{ '' if r|length == 1 else 's' }}
+        {% elif v.kind == 'removable' %}whole drive
+        {% else %}<span class="muted">none chosen</span>{% endif %}</td>
+    <td>{{ v.total_bytes | filesize }}</td>
+    <td>{% if is_online(v) %}<span class="badge ok">connected {{ v.mount_point or '' }}</span>{% else %}<span class="muted">offline</span>{% endif %}</td>
+    <td>{{ v.last_scan_at | when }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">No drives registered yet. Is the agent running?</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

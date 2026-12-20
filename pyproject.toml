@@ -1,0 +1,17 @@
+# Development tooling for the whole repository (lint + tests).
+# The installable agent package lives in agent/pyproject.toml.
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]  # FastAPI's Depends()/Form() in argument defaults
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "dupfinder_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

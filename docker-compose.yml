@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: Apache-2.0
+# Normally started by setup.cmd. By hand:  docker compose up -d --build
+# Then open:   http://localhost:8080
+#
+# Hardening (details in docs/security.md):
+#   * both containers run as non-root users
+#   * every Linux capability is dropped (cap_drop: ALL) and none are added back
+#   * no-new-privileges: nothing inside can gain privileges (e.g. through setuid programs)
+#   * read-only root filesystems; only the database volume and small tmpfs mounts are writable
+#   * the database sits on an internal network with no internet access and no published port
+name: dupfinder
+
+x-hardening: &hardening
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  pids_limit: 200
+
+services:
+  db:
+    <<: *hardening
+    # postgres:16-alpine plus security updates, without gosu (see db/Dockerfile).
+    build: ./db
+    image: dupfinder-db:local
+    # Run directly as the image's "postgres" user (uid 70) instead of starting as root.
+    user: "70:70"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dupfinder}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set in .env - run setup.cmd}
+      POSTGRES_DB: ${POSTGRES_DB:-dupfinder}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    tmpfs:
+      - /var/run/postgresql:uid=70,gid=70,mode=0775
+      - /tmp:uid=70,gid=70,mode=1777
+    shm_size: 128m
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # The database is not published to the host. Uncomment to inspect it with a SQL client:
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+
+  server:
+    <<: *hardening
+    build: ./server
+    image: dupfinder-server:local
+    # Unprivileged "dupfinder" user created in server/Dockerfile.
+    user: "10001:10001"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-dupfinder}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-dupfinder}
+      AGENT_TOKEN: ${AGENT_TOKEN:?AGENT_TOKEN is not set in .env - run setup.cmd (see README, "Agent token")}
+      UI_PASSWORD_HASH: ${UI_PASSWORD_HASH:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      DUPFINDER_LAN_URL: ${DUPFINDER_LAN_URL:-}
+    tmpfs:
+      - /tmp:uid=10001,gid=10001,mode=1777
+    networks: [backend, frontend]
+    ports:
+      # 127.0.0.1 = only this PC. `setup.cmd -AllowNetwork` sets DUPFINDER_BIND=0.0.0.0 so other
+      # PCs on your (Private) network can connect; the web UI then always needs the password.
+      - "${DUPFINDER_BIND:-127.0.0.1}:${DUPFINDER_PORT:-8080}:8080"
+
+networks:
+  backend:
+    internal: true # no internet access, not reachable from outside
+  frontend: {}
+
+volumes:
+  pgdata:

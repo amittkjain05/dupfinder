@@ -1,0 +1,42 @@
+# docker-compose builds the server from ./server (see server/.dockerignore).
+# This file only matters if someone builds with the repository root as the context:
+# it keeps secrets, Git history and everything not needed by the server out of the image.
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Not needed in a server image
+.git
+.github
+agent
+tests
+docs
+setup.cmd
+setup.ps1
+*.md
+
+# Python leftovers
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+**/build
+**/.pytest_cache
+**/.ruff_cache
+.venv
+venv
+
+# Local data
+*.db
+*.sqlite
+*.sqlite3
+*.log
+*.csv
+
+# Editors / OS
+.idea
+.vscode
+.DS_Store
+Thumbs.db
+desktop.ini

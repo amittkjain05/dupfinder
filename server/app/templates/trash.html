@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Trash · DupFinder{% endblock %}
+{% block content %}
+<h1>Trash</h1>
+<p class="muted">Deleted copies are moved into a hidden <code>.dupfinder\trash</code> folder at the root of the same
+  drive. From here you can restore them or delete them permanently; the drive has to be connected for either.
+  If that folder can't be created, the copy goes to the Windows Recycle Bin instead.</p>
+
+<h2>Waiting to be deleted</h2>
+{% if queue %}
+<form method="post" action="/trash/cancel">
+<table class="list">
+  <tr><th></th><th>File</th><th>Keeping</th><th>Status</th></tr>
+  {% for d in queue %}
+  <tr>
+    <td>{% if d.status == 'pending' %}<input type="checkbox" name="item" value="{{ d.id }}">{% endif %}</td>
+    <td><span class="badge {{ d.volume.kind }}">{{ 'USB' if d.volume.kind == 'removable' else 'PC' }}</span>
+        {{ d.volume.name }}<div class="path">{{ display_path(d.volume, d.path) }}</div></td>
+    <td class="small">{{ d.keep_volume.name }}<div class="path">{{ display_path(d.keep_volume, d.keep_path) }}</div></td>
+    <td>{{ 'deleting…' if d.status == 'in_progress' else 'waiting' }}
+        {% if d.message %}<div class="muted small">{{ d.message }}</div>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+<p><button type="submit">Cancel selected</button></p>
+</form>
+{% else %}<p class="muted">Nothing waiting.</p>{% endif %}
+
+<h2>In the trash</h2>
+{% for t in trash %}
+<section class="group">
+  <div class="group-head">
+    <strong>{{ t.volume.name }}</strong> <span class="badge {{ t.volume.kind }}">{{ 'USB' if t.volume.kind == 'removable' else 'PC' }}</span>
+    <span class="muted">· {{ t['items'] | length }} file(s), {{ t.bytes | filesize }}
+      · {% if is_online(t.volume) %}connected{% else %}not connected{% endif %}</span>
+    <span class="spacer"></span>
+    <form method="post" action="/trash/empty" class="inline"
+          data-confirm="Permanently delete all {{ t['items'] | length }} file(s) in the DupFinder trash on {{ t.volume.name }}? This can't be undone.">
+      <input type="hidden" name="volume" value="{{ t.volume.uuid }}">
+      <button type="submit" class="danger" data-mutate {% if status.busy %}disabled{% endif %}>Empty trash on this drive</button>
+    </form>
+  </div>
+  <form method="post" action="/trash/restore">
+    <table class="members">
+      {% for d in t['items'] %}
+      <tr>
+        <td class="pick">{% if d.status == 'trashed' %}<input type="checkbox" name="item" value="{{ d.id }}">{% endif %}</td>
+        <td class="path">{{ display_path(d.volume, d.path) }}
+          {% if d.status != 'trashed' %}<span class="badge warn">{{ 'restore queued' if d.status == 'restore_pending' else 'permanent delete queued' }}</span>{% endif %}
+          {% if d.message %}<div class="muted small">{{ d.message }}</div>{% endif %}</td>
+        <td class="small muted">{{ d.size | filesize }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    <p><button type="submit" data-mutate {% if status.busy %}disabled{% endif %}>Restore selected</button></p>
+  </form>
+</section>
+{% else %}<p class="muted">The trash is empty.</p>{% endfor %}
+
+{% if recycled %}
+<h2>Sent to the Windows Recycle Bin</h2>
+<p class="muted">The DupFinder trash folder couldn't be created at the root of these drives (for example
+  <code>C:\</code> without administrator rights), so these copies went to the Windows Recycle Bin instead.
+  Restore them from the Recycle Bin on your desktop if needed.</p>
+<table class="list">
+  <tr><th>When</th><th>File</th></tr>
+  {% for d in recycled %}
+  <tr><td>{{ d.updated_at | when }}</td>
+      <td><span class="badge {{ d.volume.kind }}">{{ 'USB' if d.volume.kind == 'removable' else 'PC' }}</span>
+        {{ d.volume.name }}<div class="path">{{ display_path(d.volume, d.path) }}</div></td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+<h2>History</h2>
+<table class="list">
+  <tr><th>When</th><th>File</th><th>Result</th></tr>
+  {% for d in history %}
+  <tr><td>{{ d.updated_at | when }}</td>
+      <td>{{ d.volume.name }}<div class="path">{{ display_path(d.volume, d.path) }}</div></td>
+      <td>{{ d.status }}{% if d.message %}<div class="muted small">{{ d.message }}</div>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">Nothing yet.</td></tr>{% endfor %}
+</table>
+{% endblock %}

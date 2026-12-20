@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · DupFinder</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main class="login">
+  <form class="card" method="post" action="/login">
+    <h1>DupFinder</h1>
+    <p class="muted">Enter the admin password you chose when running setup.cmd.</p>
+    {% if error %}<p class="error-text">{{ error }}</p>{% endif %}
+    <input type="password" name="password" autocomplete="current-password" autofocus required aria-label="Password">
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="primary">Log in</button>
+    <p class="muted small">Forgot it? On the PC running the server, run <code>setup.cmd -ChangePassword</code>.</p>
+  </form>
+</main>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{# Renders one duplicate group. With `selectable`, shows Keep / Delete controls. #}
+<section class="group" data-group="{{ g.id }}">
+  <div class="group-head">
+    <strong>{{ g.size | filesize }}</strong> × {{ g.file_count }} copies
+    {% if g.confirmed %}<span class="muted">· wastes {{ g.wasted_bytes | filesize }}</span>
+    {% else %}<span class="badge warn">unconfirmed – rescan the offline drive</span>{% endif %}
+    <span class="muted">· {{ g.volume_count }} drive{{ '' if g.volume_count == 1 else 's' }}</span>
+  </div>
+  <table class="members">
+    {% for m in g.members %}
+    <tr data-kind="{{ m.volume_kind }}" data-mtime="{{ m.mtime }}" class="{{ 'marked' if m.marked else '' }}">
+      {% if selectable and g.confirmed %}
+      <td class="pick">
+        {% if m.marked %}
+          <span class="badge warn" title="{{ m.marked_message or '' }}">{{ 'Deleting…' if m.marked == 'in_progress' else 'Marked for deletion' }}</span>
+        {% else %}
+          <label class="keep"><input type="radio" name="keep-{{ g.id }}" value="{{ m.file_id }}"> Keep</label>
+          <label class="del"><input type="checkbox" name="delete" value="{{ g.id }}:{{ m.file_id }}" disabled> Delete</label>
+        {% endif %}
+      </td>
+      {% endif %}
+      <td class="drive"><span class="badge {{ m.volume_kind }}">{{ 'USB' if m.volume_kind == 'removable' else 'PC' }}</span>
+        <a href="/volumes/{{ m.volume_uuid }}">{{ m.volume_name }}</a>
+        {% if m.host and m.volume_kind == 'removable' %}<span class="muted small">· {{ m.host }}</span>{% endif %}</td>
+      <td class="path">{{ m.display_path }}
+        {% if m.marked and m.marked_message %}<div class="muted small">{{ m.marked_message }}</div>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}DupFinder{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-busy="{{ 'true' if status.busy else 'false' }}">
+<header class="top">
+  <a class="brand" href="/">DupFinder</a>
+  <nav>
+    <a href="/">Dashboard</a>
+    <a href="/duplicates">Duplicates</a>
+    <a href="/volumes">Drives</a>
+    <a href="/trash">Trash</a>
+    <a href="/pcs">PCs</a>
+  </nav>
+  <span id="agent-state" class="agent {{ 'ok' if status.agent_online else 'off' }}">
+    {{ 'Agent running' if status.agent_online else 'Agent not running' }}
+  </span>
+  {% if login_enabled %}
+  <form method="post" action="/logout" class="inline"><button type="submit" class="link">Log out</button></form>
+  {% endif %}
+</header>
+
+{% set act = status.activity %}
+<div id="busy-banner" class="banner busy" {% if not status.busy %}hidden{% endif %}>
+  <span class="spinner" aria-hidden="true" {% if act and act.paused %}hidden{% endif %}></span>
+  <span id="busy-text">{{ act.message if act else '' }}</span>
+  <span class="muted" id="busy-hint">· other actions are locked until this finishes</span>
+  <span id="scan-controls" class="scan-controls" {% if not (act and act.scan_id) %}hidden{% endif %}
+        data-scan-id="{{ act.scan_id if act and act.scan_id else '' }}">
+    <button type="button" id="btn-pause" {% if act and act.paused %}hidden{% endif %}>Pause</button>
+    <button type="button" id="btn-resume" class="primary" {% if not (act and act.paused) %}hidden{% endif %}>Resume</button>
+    <button type="button" id="btn-stop" class="danger">Stop</button>
+  </span>
+</div>
+{% if not status.agent_online %}
+<div class="banner warn">No DupFinder agent is running, so scans, folder browsing and deletions
+  will wait. Start it with <code>dupfinder-agent watch</code> or run <code>setup.cmd</code> again.</div>
+{% endif %}
+{% if msg %}<div class="banner ok">{{ msg }}</div>{% endif %}
+{% if err %}<div class="banner error">{{ err }}</div>{% endif %}
+
+<main>
+{% block content %}{% endblock %}
+</main>
+<footer>DupFinder · open source under Apache-2.0 · deleted copies go to a DupFinder trash folder you can restore from</footer>
+<script src="/static/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

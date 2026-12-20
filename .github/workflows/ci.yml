@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check .
+      - run: ruff format --check .
+
+  security:
+    # Known-vulnerable dependencies (pip-audit) and risky code patterns (bandit).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit bandit
+      - run: pip-audit -r server/requirements.txt
+      - run: pip-audit ./agent
+      - run: bandit -q -r server/app agent/dupfinder_agent --severity-level medium
+
+  test-linux-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dupfinder
+          POSTGRES_PASSWORD: dupfinder
+          POSTGRES_DB: dupfinder
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dupfinder" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://dupfinder:dupfinder@localhost:5432/dupfinder
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r server/requirements.txt -e ./agent pytest httpx
+      - run: pytest -v
+
+  test-windows-agent:
+    # Runs the whole suite on Windows (SQLite) and checks the Windows drive APIs.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r server/requirements.txt -e ./agent pytest httpx
+      - run: pytest -v
+      - run: dupfinder-agent --version
+      - name: Check setup.ps1 parses
+        shell: powershell
+        run: |
+          $errs = $null; $tokens = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\setup.ps1", [ref]$tokens, [ref]$errs) | Out-Null
+          if ($errs) { $errs; exit 1 }
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and start the stack
+        run: |
+          printf 'AGENT_TOKEN=ci-token\nPOSTGRES_PASSWORD=ci-password\n' > .env
+          docker compose up -d --build
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/healthz && break; sleep 2; done
+          curl -sf http://127.0.0.1:8080/ > /dev/null
+          curl -sf -H "X-Agent-Token: ci-token" "http://127.0.0.1:8080/api/agent/work?host=ci" > /dev/null
+      - name: Check containers run as non-root with no capabilities
+        run: |
+          for c in dupfinder-db-1 dupfinder-server-1; do
+            docker inspect "$c" --format '{{.Name}} user={{.Config.User}} capdrop={{.HostConfig.CapDrop}} readonly={{.HostConfig.ReadonlyRootfs}}'
+            test "$(docker exec "$c" id -u)" != "0"
+            docker exec "$c" grep -q '^CapEff:\s*0000000000000000$' /proc/1/status
+          done
+      - name: Scan images for known vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: dupfinder-server:local
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Scan database image (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: dupfinder-db:local
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+      - if: always()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v

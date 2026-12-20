@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}PCs · DupFinder{% endblock %}
+{% block content %}
+<h1>PCs</h1>
+<p class="muted">Each PC runs the DupFinder agent, which scans its own drives (and USB drives plugged into it)
+  and reports to this server. Duplicates are found across all of them.</p>
+
+<table class="list">
+  <tr><th>PC</th><th>Agent</th><th>Drives</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td><strong>{{ r.host }}</strong></td>
+    <td>{% if r.online %}<span class="badge ok">running</span>
+        {% elif r.agent %}<span class="muted">last seen {{ r.agent.last_poll_at | when }}</span>
+        {% else %}<span class="muted">–</span>{% endif %}</td>
+    <td>{% for v in r.drives %}<a href="/volumes/{{ v.uuid }}">{{ v.name }}</a>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">none yet</span>{% endfor %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="3" class="muted">No PCs yet.</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Add another PC</h2>
+{% if code %}
+<div class="card pairing">
+  <p>Pairing code (valid for {{ minutes }} minutes, single use):</p>
+  <p class="code">{{ code[:3] }}-{{ code[3:] }}</p>
+  <p>On the other PC (same Wi-Fi), download the dupfinder folder, open a terminal in it and run:</p>
+  <pre>setup.cmd -Join {{ lan_url or 'http://<this-PC-address>:8080' }}</pre>
+  <p>and type the code when asked. The PC then appears in the list above, and its drives on the Drives page.</p>
+</div>
+{% else %}
+<form method="post" action="/pcs/pair">
+  <button type="submit" class="primary">Add a PC (create pairing code)</button>
+</form>
+{% endif %}
+{% if not lan_url %}
+<p class="note">Other PCs can't reach this server yet: it only accepts connections from this PC.
+  On this PC, run <code>setup.cmd -AllowNetwork</code> first. It opens the server to your local network
+  (Private Wi-Fi only) and shows the address to use.</p>
+{% endif %}
+
+<h2>Joined PCs and their access</h2>
+<table class="list">
+  <tr><th>PC</th><th>Joined</th><th>Last used</th><th></th></tr>
+  {% for k in keys %}
+  <tr>
+    <td>{{ k.name }}</td><td>{{ k.created_at | when }}</td><td>{{ k.last_used_at | when }}</td>
+    <td>{% if k.revoked_at %}<span class="muted">revoked {{ k.revoked_at | when }}</span>{% else %}
+      <form method="post" action="/pcs/keys/{{ k.id }}/revoke" class="inline"
+            data-confirm="Revoke access for {{ k.name }}? Its agent stops working until it joins again.">
+        <button type="submit" class="danger">Revoke</button></form>{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No other PCs have joined. (This PC uses the AGENT_TOKEN from .env.)</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

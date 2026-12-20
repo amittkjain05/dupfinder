@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Duplicates · DupFinder{% endblock %}
+{% block content %}
+<h1>{{ 'Duplicates' if confirmed else 'Possible duplicates (unconfirmed)' }}</h1>
+
+<form class="filters" method="get" action="/duplicates">
+  <label>Show
+    <select name="scope">
+      {% for key, label in scopes.items() %}
+      <option value="{{ key }}" {% if key == scope %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Drive
+    <select name="volume">
+      <option value="">Any drive</option>
+      {% for v in volumes %}
+      <option value="{{ v.uuid }}" {% if v.uuid == volume %}selected{% endif %}>{{ v.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <input type="hidden" name="confirmed" value="{{ 'true' if confirmed else 'false' }}">
+  <button type="submit">Apply</button>
+  {% if confirmed %}
+  <a class="button" href="/api/duplicates.csv?scope={{ scope }}{% if volume %}&volume={{ volume }}{% endif %}">Export CSV</a>
+  {% endif %}
+</form>
+
+<p class="muted">{{ groups | length }} group{{ '' if groups|length == 1 else 's' }}
+  {% if confirmed %}· {{ wasted | filesize }} in extra copies{% endif %}
+  {% if groups|length == 500 %}· showing the 500 largest{% endif %}</p>
+
+{% if confirmed and groups %}
+<form id="delete-form" method="post" action="/duplicates/delete"
+      data-confirm="Move the selected copies to the DupFinder trash? The copy you keep is checked first, and you can restore files from the Trash page.">
+  <div class="toolbar">
+    <span>For each group, pick the copy to <strong>keep</strong>; the other copies are ticked for deletion.</span>
+    <span class="spacer"></span>
+    <button type="button" data-quick="pc">Keep PC copy in every group</button>
+    <button type="button" data-quick="oldest">Keep oldest copy</button>
+    <button type="button" data-quick="clear">Clear</button>
+    <button type="submit" class="danger" data-mutate {% if status.busy %}disabled{% endif %}>
+      Delete selected (<span id="sel-count">0</span>)</button>
+  </div>
+  {% set selectable = true %}
+  {% for g in groups %}{% include "_group.html" %}{% endfor %}
+</form>
+{% else %}
+  {% for g in groups %}{% include "_group.html" %}{% else %}<p class="muted">Nothing here.</p>{% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("delete-form");
+  if (!form) return;
+  const count = document.getElementById("sel-count");
+
+  function update() {
+    form.querySelectorAll("[data-group]").forEach((g) => {
+      const keep = g.querySelector("input[type=radio]:checked");
+      g.querySelectorAll("tr").forEach((row) => {
+        const radio = row.querySelector("input[type=radio]");
+        const box = row.querySelector("input[type=checkbox]");
+        if (!box) return;
+        const isKeep = keep && radio === keep;
+        box.disabled = !keep || isKeep;
+        if (isKeep) box.checked = false;
+        row.classList.toggle("keep-row", !!isKeep);
+        row.classList.toggle("del-row", box.checked);
+      });
+    });
+    const n = form.querySelectorAll("input[name=delete]:checked").length;
+    count.textContent = n;
+    document.body.dataset.dirty = n ? "1" : "";
+  }
+
+  function choose(group, radio) {
+    radio.checked = true;
+    group.querySelectorAll("input[type=checkbox]").forEach((b) => (b.checked = true));
+  }
+
+  form.addEventListener("change", (ev) => {
+    if (ev.target.type === "radio") {
+      const g = ev.target.closest("[data-group]");
+      choose(g, ev.target);
+    }
+    update();
+  });
+
+  form.querySelectorAll("[data-quick]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      form.querySelectorAll("[data-group]").forEach((g) => {
+        const rows = [...g.querySelectorAll("tr")].filter((r) => r.querySelector("input[type=radio]"));
+        if (btn.dataset.quick === "clear") {
+          g.querySelectorAll("input").forEach((i) => (i.checked = false));
+          return;
+        }
+        let pick = null;
+        if (btn.dataset.quick === "pc") pick = rows.find((r) => r.dataset.kind === "fixed");
+        if (btn.dataset.quick === "oldest")
+          pick = rows.slice().sort((a, b) => a.dataset.mtime - b.dataset.mtime)[0];
+        if (pick) choose(g, pick.querySelector("input[type=radio]"));
+      });
+      update();
+    })
+  );
+  update();
+})();
+</script>
+{% endblock %}
