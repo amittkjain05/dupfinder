@@ -6,14 +6,14 @@
 #      and the server runs as an unprivileged user (uid 10001) with a read-only filesystem.
 
 # ---------------------------------------------------------------- build stage
-FROM python:3.13-alpine AS build
+FROM python:3.15-alpine AS build
 
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --target /opt/deps -r /tmp/requirements.txt
 
 # ---------------------------------------------------------------- runtime stage
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 
 LABEL org.opencontainers.image.title="DupFinder server" \
       org.opencontainers.image.source="https://github.com/amittkjain05/dupfinder" \
