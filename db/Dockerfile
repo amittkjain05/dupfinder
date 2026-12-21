@@ -3,7 +3,7 @@
 #   * Alpine security updates applied at build time
 #   * gosu removed: it is only used to drop from root to "postgres", and this image is
 #     always started directly as the postgres user (uid 70, see docker-compose.yml)
-FROM postgres:16-alpine
+FROM postgres:19-alpine
 
 RUN apk upgrade --no-cache \
  && rm -f /usr/local/bin/gosu
