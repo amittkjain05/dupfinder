@@ -19,6 +19,12 @@ safely.
 
 License: [Apache-2.0](LICENSE). Free for anyone to use.
 
+> [!WARNING]
+> **Use at your own risk.** DupFinder moves and deletes files. It is provided "as is", without
+> warranty of any kind, and the authors and contributors are **not liable** for any data loss,
+> damage or other consequence of using it. **Back up your important files before deleting
+> anything.** See the full [Disclaimer](#disclaimer).
+
 > **New to all this?** Follow the **[step-by-step install and usage guide](docs/DEPLOY-AND-OPERATE.md)**.
 > Every step is a command you copy and paste.
 
@@ -397,3 +403,27 @@ docker-compose.yml
 ## Contributing
 
 Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+## Disclaimer
+
+DupFinder is free, open-source software provided **"AS IS", WITHOUT WARRANTIES OR CONDITIONS
+OF ANY KIND**, express or implied, as stated in the [Apache License 2.0](LICENSE) (sections 7
+and 8).
+
+By installing or using DupFinder you agree that:
+
+- **You use it entirely at your own risk.** You alone are responsible for choosing which files
+  to keep and which to delete, and for checking the results before you delete or empty the trash.
+- **The author(s) and contributors are not liable** for any direct, indirect, incidental or
+  consequential damage, including but not limited to **lost or corrupted files**, data loss,
+  system problems, downtime or any other harm, arising from the use of or inability to use
+  this software, even if advised of the possibility of such damage.
+- **Keep backups.** Always have a separate, up-to-date backup of important data before running
+  scans or deletions. Emptying the DupFinder trash deletes files permanently.
+- No guarantee is given that duplicates are detected correctly or completely, that the software
+  is free of bugs or security issues, or that it is fit for any particular purpose.
+
+If you do not agree with these terms, do not install or use DupFinder.
+

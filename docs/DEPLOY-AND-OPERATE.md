@@ -4,6 +4,11 @@ This guide is written so that anyone can follow it, even if you have never used 
 Do the steps **in order**. Every grey box is a command: copy it, paste it into the window,
 and press **Enter**.
 
+> **Important: use at your own risk.** DupFinder moves and deletes files. It comes with no
+> warranty, and its authors are not responsible for any lost files or other problems.
+> **Make a backup of your important files first.** Read the full
+> [Disclaimer](../README.md#disclaimer) before you start.
+
 > **How to paste in PowerShell:** right-click inside the window (or press `Ctrl` + `V`).
 
 ---
